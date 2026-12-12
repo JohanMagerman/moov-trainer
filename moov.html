@@ -1,0 +1,1017 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0b1222">
+    <title>Moov Trainer</title>
+    <style>
+        :root {
+            --bg: #0f172a; --panel: #1e293b; --panel2: #2b3a52; --line: #334155;
+            --text: #e2e8f0; --muted: #94a3b8; --accent: #3b82f6;
+            --ok: #22c55e; --warn: #f59e0b; --bad: #ef4444; --radius: 14px;
+        }
+        * { box-sizing: border-box; }
+        body { margin: 0; font-family: system-ui, sans-serif; background: var(--bg); color: var(--text); }
+        header { display: flex; justify-content: space-between; align-items: center; gap: 12px;
+                 padding: 12px 20px; background: #0b1222; position: sticky; top: 0; z-index: 5; }
+        header h1 { font-size: 1.25rem; margin: 0; }
+        main { max-width: 960px; margin: 0 auto; padding: 20px; }
+        [hidden] { display: none !important; }
+        h2 { margin: 0 0 12px; font-size: 1.15rem; }
+        h3 { margin: 20px 0 10px; font-size: 1rem; color: var(--muted); }
+
+        .badge { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px;
+                 background: var(--panel); font-size: .9rem; white-space: nowrap; }
+        .badge::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
+        .badge[data-status="connected"]::before { background: var(--ok); }
+        .badge[data-status="connecting"]::before { background: var(--warn); animation: pulse 1s infinite; }
+        .badge[data-status="error"]::before, .badge[data-status="unsupported"]::before { background: var(--bad); }
+        @keyframes pulse { 50% { opacity: .3; } }
+
+        .card { background: var(--panel); border-radius: var(--radius); padding: 20px; margin-bottom: 16px; }
+        .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+        .between { justify-content: space-between; }
+        .grow { flex: 1; }
+        .muted { color: var(--muted); }
+        .small-text { font-size: .9rem; }
+
+        button { font: inherit; font-size: 1rem; padding: 12px 18px; min-height: 48px; border: none; border-radius: 10px;
+                 background: var(--accent); color: #fff; cursor: pointer; }
+        button:disabled { opacity: .4; cursor: not-allowed; }
+        button.secondary { background: var(--panel2); }
+        button.ok { background: #16a34a; }
+        button.bad { background: #dc2626; }
+        button.small { min-height: 40px; padding: 8px 12px; font-size: .9rem; }
+        button.icon { min-width: 44px; padding: 8px; }
+        input { font: inherit; font-size: 1rem; padding: 10px; border-radius: 8px; border: 1px solid var(--line);
+                background: var(--bg); color: var(--text); min-height: 44px; width: 100%; }
+        input.invalid { border-color: var(--bad); outline: 1px solid var(--bad); }
+        label { display: flex; flex-direction: column; gap: 4px; font-size: .85rem; color: var(--muted); }
+
+        /* Home */
+        .speed-big { font-size: 4rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
+        .speed-big small { font-size: 1.2rem; font-weight: 400; color: var(--muted); }
+        .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+        .tile { padding: 26px 20px; font-size: 1.15rem; text-align: left; background: var(--panel); border-radius: var(--radius); }
+        .tile span { display: block; font-size: .9rem; color: var(--muted); margin-top: 6px; }
+        .manual { display: grid; grid-template-columns: auto auto 1fr; gap: 10px; align-items: center; }
+        .speed-input { display: flex; gap: 6px; align-items: center; }
+        .speed-input input { width: 90px; text-align: center; }
+
+        /* Library */
+        .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+        .session { background: var(--panel2); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+        .session strong { display: block; }
+        .session button.secondary { background: var(--line); }
+        .settings-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; }
+
+        /* Builder */
+        .block-row { display: grid; grid-template-columns: 28px 1.4fr 1fr 1fr auto; gap: 8px; align-items: center;
+                     padding: 8px 0; border-bottom: 1px solid var(--line); }
+        .block-row .actions { display: flex; gap: 4px; }
+        .add-grid { display: grid; grid-template-columns: 1.4fr 1fr 1fr auto; gap: 8px; align-items: end; }
+
+        /* Run */
+        .run-main { text-align: center; padding: 28px 20px; }
+        .run-block { font-size: 1.6rem; font-weight: 600; }
+        .run-countdown { font-size: 6rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; margin: 8px 0; }
+        .run-speeds { display: flex; justify-content: center; gap: 40px; font-size: 1.2rem; }
+        .run-speeds b { font-size: 2rem; font-variant-numeric: tabular-nums; }
+        .progress { height: 12px; background: var(--bg); border-radius: 6px; overflow: hidden; margin-top: 10px; }
+        .progress > div { height: 100%; width: 0; background: var(--ok); transition: width .25s linear; }
+        .run-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+        .run-buttons button { min-height: 72px; font-size: 1.3rem; }
+        #runList { list-style: none; padding: 0; margin: 0; }
+        #runList li { display: flex; justify-content: space-between; padding: 10px 12px; border-radius: 8px; }
+        #runList li.done { color: var(--muted); text-decoration: line-through; }
+        #runList li.active { background: #14532d; color: #bbf7d0; font-weight: 600; }
+
+        #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #111827;
+                 border: 1px solid var(--line); padding: 12px 20px; border-radius: 10px; z-index: 10; max-width: 90vw; }
+
+        @media (max-width: 600px) {
+            .tiles { grid-template-columns: 1fr; }
+            .block-row { grid-template-columns: 1fr 1fr; }
+            .block-row .idx { display: none; }
+            .add-grid { grid-template-columns: 1fr 1fr; }
+            .run-countdown { font-size: 4rem; }
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>Moov Trainer</h1>
+        <span class="badge" data-status="disconnected">Disconnected</span>
+    </header>
+
+    <main>
+        <!-- HOME -->
+        <section id="view-home" class="view">
+            <div class="card">
+                <div class="row between">
+                    <div>
+                        <h2>Treadmill</h2>
+                        <span class="badge" data-status="disconnected">Disconnected</span>
+                        <p id="statusDetail" class="muted small-text"></p>
+                    </div>
+                    <div class="row">
+                        <button id="connectBtn">Connect</button>
+                        <button id="disconnectBtn" class="secondary" hidden>Disconnect</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="tiles">
+                <button class="tile" id="openLibraryBtn">Trainings<span>Start-to-run schedule and saved sessions</span></button>
+                <button class="tile" id="newSessionBtn">New custom session<span>Build blocks of time and speed</span></button>
+            </div>
+
+            <div class="card">
+                <div class="row between">
+                    <h2>Manual control</h2>
+                    <div class="speed-big"><span id="speedDisplay">–</span> <small>km/h</small></div>
+                </div>
+                <div class="manual">
+                    <button id="startBtn" class="ok" data-needs-connection disabled>Start belt</button>
+                    <button id="stopBtn" class="bad" data-needs-connection disabled>Stop belt</button>
+                    <div class="speed-input">
+                        <button id="speedDownBtn" class="secondary icon" aria-label="Decrease speed">−</button>
+                        <input type="number" id="manualSpeed" value="3.0" step="0.1" min="1" max="14" inputmode="decimal" aria-label="Speed in km/h">
+                        <button id="speedUpBtn" class="secondary icon" aria-label="Increase speed">+</button>
+                        <button id="setSpeedBtn" data-needs-connection disabled>Set speed</button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- LIBRARY -->
+        <section id="view-library" class="view" hidden>
+            <div class="row between" style="margin-bottom:16px">
+                <button class="secondary" data-nav="home">← Home</button>
+                <button data-action="new-session">+ New custom session</button>
+            </div>
+
+            <div class="card">
+                <h2>My sessions</h2>
+                <div id="mySessions" class="grid"></div>
+            </div>
+
+            <div class="card">
+                <h2>Start to run – 10 weeks</h2>
+                <p class="muted small-text">Three sessions per week of alternating walking and running, building up to 30 minutes of continuous running. Each session starts and ends with a 5-minute walk.</p>
+                <div class="settings-grid">
+                    <label>Walk speed (km/h)<input type="number" id="walkSpeed" step="0.1" min="1" max="14" inputmode="decimal"></label>
+                    <label>Run speed (km/h)<input type="number" id="runSpeed" step="0.1" min="1" max="14" inputmode="decimal"></label>
+                </div>
+                <div id="predefined"></div>
+            </div>
+        </section>
+
+        <!-- BUILDER -->
+        <section id="view-builder" class="view" hidden>
+            <div class="row between" style="margin-bottom:16px">
+                <button class="secondary" data-nav="library">← Cancel</button>
+                <div class="row">
+                    <button id="saveDraftBtn">Save</button>
+                    <button id="saveStartDraftBtn" class="ok" data-needs-connection disabled>Save &amp; start</button>
+                </div>
+            </div>
+
+            <div class="card">
+                <label>Session name<input type="text" id="draftName" maxlength="60" placeholder="Custom session"></label>
+            </div>
+
+            <div class="card">
+                <div class="row between">
+                    <h2>Blocks</h2>
+                    <span class="muted">Total <b id="draftTotal">0:00</b></span>
+                </div>
+                <div id="draftBlocks"></div>
+                <p id="draftEmpty" class="muted">No blocks yet. Add one below.</p>
+            </div>
+
+            <div class="card">
+                <h2>Add block</h2>
+                <div class="add-grid">
+                    <label>Name<input type="text" id="newName" list="blockNames" maxlength="40" value="Walk"></label>
+                    <label>Duration (m:ss)<input type="text" id="newDuration" value="1:00" autocomplete="off"></label>
+                    <label>Speed (km/h)<input type="number" id="newSpeed" step="0.1" min="1" max="14" value="5.0" inputmode="decimal"></label>
+                    <button id="addBlockBtn">+ Add</button>
+                </div>
+                <div class="row" style="margin-top:12px">
+                    <button class="secondary small" id="quickWalkBtn">+ Walk 1:00</button>
+                    <button class="secondary small" id="quickRunBtn">+ Run 1:00</button>
+                </div>
+                <datalist id="blockNames">
+                    <option value="Warm-up walk"><option value="Walk"><option value="Run"><option value="Sprint"><option value="Cool-down walk">
+                </datalist>
+            </div>
+        </section>
+
+        <!-- RUN -->
+        <section id="view-run" class="view" hidden>
+            <div class="card">
+                <div class="row between">
+                    <h2 id="runName"></h2>
+                    <span class="muted">Remaining <b id="runTotalLeft">0:00</b></span>
+                </div>
+                <div class="progress"><div id="runProgress"></div></div>
+            </div>
+
+            <div class="card run-main">
+                <div id="runPhase" class="muted"></div>
+                <div id="runBlock" class="run-block"></div>
+                <div id="runCountdown" class="run-countdown">0:00</div>
+                <div class="run-speeds">
+                    <div class="muted">Target<br><b id="runTarget">–</b> km/h</div>
+                    <div class="muted">Actual<br><b id="runActual">–</b> km/h</div>
+                </div>
+                <p id="runNext" class="muted"></p>
+            </div>
+
+            <div class="run-buttons" id="runControls">
+                <button id="pauseBtn" class="secondary">Pause</button>
+                <button id="stopRunBtn" class="bad">Stop</button>
+            </div>
+            <div class="run-buttons" id="runDoneControls" hidden>
+                <button data-nav="home">Home</button>
+                <button class="secondary" data-nav="library">Trainings</button>
+            </div>
+
+            <div class="card">
+                <ol id="runList"></ol>
+            </div>
+        </section>
+    </main>
+
+    <div id="toast" role="status" hidden></div>
+
+    <!-- Pure logic: no DOM or Bluetooth access. Tested by tests/logic.test.mjs -->
+    <script id="logic">
+        const MoovLogic = (() => {
+            const SPEED_MIN = 1.0, SPEED_MAX = 14.0;
+            const DURATION_MIN = 5, DURATION_MAX = 4 * 3600;
+
+            // FTMS Set Target Speed (op 0x02), resolution 0.01 km/h, uint16 little-endian.
+            function encodeSpeed(kmh) {
+                const v = Math.round(kmh * 100);
+                return new Uint8Array([0x02, v & 0xff, (v >> 8) & 0xff]);
+            }
+
+            // FTMS Treadmill Data: flags (uint16); bit 0 = "More Data", when set the speed field is absent.
+            function parseTreadmillSpeed(dv) {
+                if (dv.byteLength < 4) return null;
+                if (dv.getUint16(0, true) & 0x0001) return null;
+                return dv.getUint16(2, true) / 100;
+            }
+
+            // FTMS Control Point response: 0x80, request op code, result code (0x01 = success).
+            function parseControlResponse(dv) {
+                if (dv.byteLength < 3 || dv.getUint8(0) !== 0x80) return null;
+                const result = dv.getUint8(2);
+                return { requestOp: dv.getUint8(1), result, ok: result === 0x01 };
+            }
+
+            function isValidSpeed(v) {
+                return Number.isFinite(v) && v >= SPEED_MIN && v <= SPEED_MAX;
+            }
+
+            // Rounds partial seconds up, so a countdown shows 0:00 only when time is really up.
+            function formatDuration(sec) {
+                const total = Math.max(0, Math.ceil(sec - 1e-9));
+                const h = Math.floor(total / 3600), m = Math.floor((total % 3600) / 60), s = total % 60;
+                const ss = String(s).padStart(2, '0');
+                return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
+            }
+
+            // Accepts "90", "1:30", "1:5" and "1:02:03". Returns NaN for anything else.
+            function parseDuration(str) {
+                const s = String(str ?? '').trim();
+                if (!/^\d+(:\d{1,2}){0,2}$/.test(s)) return NaN;
+                const parts = s.split(':').map(Number);
+                if (parts.slice(1).some(p => p >= 60)) return NaN;
+                return parts.reduce((acc, p) => acc * 60 + p, 0);
+            }
+
+            function validateBlock(b) {
+                const name = String(b?.name ?? '').trim().slice(0, 40) || 'Block';
+                const duration = Math.round(Number(b?.duration));
+                const speed = Math.round(Number(b?.speed) * 10) / 10;
+                if (!Number.isFinite(duration) || duration < DURATION_MIN || duration > DURATION_MAX) {
+                    return { ok: false, error: `Duration must be between ${formatDuration(DURATION_MIN)} and ${formatDuration(DURATION_MAX)}` };
+                }
+                if (!isValidSpeed(speed)) {
+                    return { ok: false, error: `Speed must be between ${SPEED_MIN} and ${SPEED_MAX} km/h` };
+                }
+                return { ok: true, block: { name, duration, speed } };
+            }
+
+            // Start-to-run schedule: each session is a list of [kind, seconds], alternating run/walk.
+            // The final walk of a session is left out because the cool-down walk follows.
+            const reps = (n, run, walk) => {
+                const out = [];
+                for (let i = 0; i < n; i++) {
+                    out.push(['run', run]);
+                    if (i < n - 1) out.push(['walk', walk]);
+                }
+                return out;
+            };
+            const seq = (...secs) => secs.map((s, i) => [i % 2 === 0 ? 'run' : 'walk', s]);
+            const SCHEDULE = [
+                [reps(8, 60, 90), reps(8, 60, 90), reps(8, 60, 90)],
+                [reps(6, 90, 120), reps(6, 90, 120), reps(6, 90, 120)],
+                [reps(5, 120, 90), reps(5, 120, 90), reps(5, 120, 90)],
+                [reps(4, 180, 90), reps(4, 180, 90), reps(4, 180, 90)],
+                [reps(3, 300, 120), reps(3, 300, 90), reps(2, 480, 120)],
+                [reps(2, 480, 90), reps(2, 600, 120), reps(2, 600, 90)],
+                [reps(2, 720, 90), seq(900, 120, 480), reps(2, 780, 90)],
+                [seq(1080, 120, 360), seq(1200, 120, 300), seq(1320)],
+                [seq(1440), seq(1500), seq(1620)],
+                [seq(1680), seq(1740), seq(1800)],
+            ];
+            const WARMUP = 300, COOLDOWN = 300;
+
+            function buildStartToRun(walkKmh, runKmh) {
+                const sessions = [];
+                SCHEDULE.forEach((week, wi) => week.forEach((parts, si) => {
+                    const blocks = [{ name: 'Warm-up walk', duration: WARMUP, speed: walkKmh }];
+                    for (const [kind, sec] of parts) {
+                        blocks.push(kind === 'run'
+                            ? { name: 'Run', duration: sec, speed: runKmh }
+                            : { name: 'Walk', duration: sec, speed: walkKmh });
+                    }
+                    blocks.push({ name: 'Cool-down walk', duration: COOLDOWN, speed: walkKmh });
+                    sessions.push({ id: `s2r-w${wi + 1}s${si + 1}`, name: `Week ${wi + 1} · Session ${si + 1}`, week: wi + 1, blocks });
+                }));
+                return sessions;
+            }
+
+            function totalDuration(blocks) {
+                return blocks.reduce((acc, b) => acc + b.duration, 0);
+            }
+
+            // Where in the session we are after elapsedSec seconds of (unpaused) running.
+            function timelineAt(blocks, elapsedSec) {
+                const total = totalDuration(blocks);
+                if (!blocks.length) return { index: -1, blockElapsed: 0, blockRemaining: 0, totalRemaining: 0, done: true };
+                if (elapsedSec >= total) {
+                    const last = blocks.length - 1;
+                    return { index: last, blockElapsed: blocks[last].duration, blockRemaining: 0, totalRemaining: 0, done: true };
+                }
+                const t = Math.max(0, elapsedSec);
+                let start = 0;
+                for (let i = 0; i < blocks.length; i++) {
+                    const end = start + blocks[i].duration;
+                    if (t < end) {
+                        return { index: i, blockElapsed: t - start, blockRemaining: end - t, totalRemaining: total - t, done: false };
+                    }
+                    start = end;
+                }
+                // Unreachable: t < total guarantees a match above.
+                throw new Error('timelineAt: inconsistent block durations');
+            }
+
+            return {
+                SPEED_MIN, SPEED_MAX, encodeSpeed, parseTreadmillSpeed, parseControlResponse, isValidSpeed,
+                formatDuration, parseDuration, validateBlock, buildStartToRun, totalDuration, timelineAt,
+            };
+        })();
+    </script>
+
+    <!-- UI, storage and Bluetooth -->
+    <script>
+    (() => {
+        'use strict';
+        const L = MoovLogic;
+        const $ = (id) => document.getElementById(id);
+
+        const CMD_REQUEST_CONTROL = new Uint8Array([0x00]);
+        const CMD_START = new Uint8Array([0x07]);
+        const CMD_STOP = new Uint8Array([0x08, 0x01]);
+        const CMD_PAUSE = new Uint8Array([0x08, 0x02]);
+        const OP_NAMES = { 0x00: 'Request control', 0x02: 'Set speed', 0x07: 'Start/resume', 0x08: 'Stop/pause' };
+        const START_DELAY_MS = 2000; // give the motor time to engage before sending a speed
+        const RETRY_DELAY_MS = 2000;
+        const STATUS_TEXT = {
+            disconnected: 'Disconnected', connecting: 'Connecting…', connected: 'Connected',
+            error: 'Connection failed', unsupported: 'Bluetooth unavailable',
+        };
+
+        // ---------- helpers ----------
+        function el(tag, props = {}, ...children) {
+            const node = document.createElement(tag);
+            for (const [k, v] of Object.entries(props)) {
+                if (k === 'class') node.className = v;
+                else if (k === 'text') node.textContent = v;
+                else if (k.startsWith('on')) node.addEventListener(k.slice(2), v);
+                else if (v === true) node.setAttribute(k, '');
+                else if (v !== false && v != null) node.setAttribute(k, v);
+            }
+            for (const c of children) if (c != null) node.append(c);
+            return node;
+        }
+
+        let toastTimer = null;
+        function toast(msg) {
+            const t = $('toast');
+            t.textContent = msg;
+            t.hidden = false;
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => { t.hidden = true; }, 4000);
+        }
+
+        const newId = () => 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+        const fmtSpeed = (v) => (v == null ? '–' : v.toFixed(1));
+
+        // ---------- storage ----------
+        const KEYS = { sessions: 'moov.sessions', settings: 'moov.settings' };
+        const DEFAULT_SETTINGS = { walkSpeed: 5.0, runSpeed: 8.0 };
+
+        function readJson(key, fallback) {
+            try {
+                const raw = localStorage.getItem(key);
+                return raw == null ? fallback : JSON.parse(raw);
+            } catch (err) {
+                console.warn(`Could not read ${key}:`, err);
+                return fallback;
+            }
+        }
+
+        function writeJson(key, value) {
+            try {
+                localStorage.setItem(key, JSON.stringify(value));
+                return true;
+            } catch (err) {
+                console.error(`Could not save ${key}:`, err);
+                toast('Could not save: browser storage is unavailable');
+                return false;
+            }
+        }
+
+        function loadSettings() {
+            const stored = readJson(KEYS.settings, {});
+            const out = { ...DEFAULT_SETTINGS };
+            for (const k of Object.keys(DEFAULT_SETTINGS)) {
+                const v = Number(stored?.[k]);
+                if (L.isValidSpeed(v)) out[k] = v;
+            }
+            return out;
+        }
+
+        function sanitizeSession(s) {
+            if (!s || typeof s !== 'object' || !Array.isArray(s.blocks)) return null;
+            const blocks = s.blocks.map(b => L.validateBlock(b)).filter(r => r.ok).map(r => r.block);
+            if (!blocks.length) return null;
+            return { id: String(s.id || newId()), name: String(s.name || 'Custom session').slice(0, 60), blocks };
+        }
+
+        function loadSessions() {
+            const list = readJson(KEYS.sessions, []);
+            return Array.isArray(list) ? list.map(sanitizeSession).filter(Boolean) : [];
+        }
+
+        let settings = loadSettings();
+        let sessions = loadSessions();
+
+        // ---------- connection state ----------
+        const state = { status: 'disconnected', detail: '', device: null, controlPoint: null, deviceName: '', speed: null };
+
+        function setStatus(status, detail = '') {
+            state.status = status;
+            state.detail = detail;
+            renderStatus();
+        }
+
+        function renderStatus() {
+            const connected = state.status === 'connected';
+            const text = STATUS_TEXT[state.status] + (connected && state.deviceName ? ` · ${state.deviceName}` : '');
+            for (const b of document.querySelectorAll('.badge')) {
+                b.dataset.status = state.status;
+                b.textContent = text;
+            }
+            $('statusDetail').textContent = state.detail;
+            $('connectBtn').hidden = connected;
+            $('connectBtn').disabled = state.status === 'connecting';
+            $('disconnectBtn').hidden = !connected;
+            for (const n of document.querySelectorAll('[data-needs-connection]')) n.disabled = !connected;
+        }
+
+        function renderSpeed() {
+            $('speedDisplay').textContent = fmtSpeed(state.speed);
+            $('runActual').textContent = fmtSpeed(state.speed);
+        }
+
+        // Control point writes are serialized: Web Bluetooth rejects overlapping GATT operations.
+        let cpQueue = Promise.resolve();
+        function sendCommand(bytes, label) {
+            const op = cpQueue.then(async () => {
+                if (!state.controlPoint) throw new Error('not connected');
+                await state.controlPoint.writeValueWithoutResponse(bytes);
+            });
+            cpQueue = op.catch(() => {});
+            return op.then(() => true, (err) => {
+                console.error(`${label} failed:`, err);
+                toast(`${label} failed: ${err.message}`);
+                return false;
+            });
+        }
+
+        function clearConnection() {
+            state.device = null;
+            state.controlPoint = null;
+            state.speed = null;
+            renderSpeed();
+        }
+
+        async function connect() {
+            if (!navigator.bluetooth) {
+                setStatus('unsupported', window.isSecureContext
+                    ? 'This browser has no Web Bluetooth. Use Chrome or Edge.'
+                    : 'Bluetooth only works on a secure page (https or localhost).');
+                return;
+            }
+            setStatus('connecting');
+            let device = null;
+            try {
+                device = await navigator.bluetooth.requestDevice({ filters: [{ services: ['fitness_machine'] }] });
+                device.addEventListener('gattserverdisconnected', onDisconnected);
+                const server = await device.gatt.connect();
+                const service = await server.getPrimaryService('fitness_machine');
+
+                const dataChar = await service.getCharacteristic('treadmill_data');
+                dataChar.addEventListener('characteristicvaluechanged', onTreadmillData);
+                await dataChar.startNotifications();
+
+                const cp = await service.getCharacteristic('fitness_machine_control_point');
+                cp.addEventListener('characteristicvaluechanged', onControlResponse);
+                await cp.startNotifications();
+
+                state.device = device;
+                state.controlPoint = cp;
+                state.deviceName = device.name || 'Treadmill';
+                if (!(await sendCommand(CMD_REQUEST_CONTROL, 'Request control'))) throw new Error('could not acquire control');
+                setStatus('connected');
+            } catch (err) {
+                console.error('Connect failed:', err);
+                clearConnection();
+                if (device) {
+                    device.removeEventListener('gattserverdisconnected', onDisconnected);
+                    if (device.gatt.connected) device.gatt.disconnect();
+                }
+                if (err.name === 'NotFoundError') setStatus('disconnected', 'No treadmill selected.');
+                else setStatus('error', err.message);
+            }
+        }
+
+        async function disconnect() {
+            const device = state.device;
+            if (!device) return;
+            if (run.active) endRun();
+            if (state.speed > 0) await sendCommand(CMD_STOP, 'Stop');
+            device.removeEventListener('gattserverdisconnected', onDisconnected);
+            clearConnection();
+            if (device.gatt.connected) device.gatt.disconnect();
+            setStatus('disconnected');
+        }
+
+        function onDisconnected(event) {
+            if (event.target !== state.device) return;
+            const wasRunning = run.active;
+            if (wasRunning) endRun();
+            clearConnection();
+            setStatus('disconnected', wasRunning ? 'Connection lost during the session.' : 'Treadmill disconnected.');
+            if (currentView === 'run') showView('home');
+            toast('Treadmill disconnected');
+        }
+
+        function onTreadmillData(event) {
+            const speed = L.parseTreadmillSpeed(event.target.value);
+            if (speed == null) return;
+            state.speed = speed;
+            renderSpeed();
+        }
+
+        function onControlResponse(event) {
+            const r = L.parseControlResponse(event.target.value);
+            if (!r || r.ok) return;
+            const name = OP_NAMES[r.requestOp] ?? `Op 0x${r.requestOp.toString(16)}`;
+            console.warn(`Treadmill rejected ${name} (result code ${r.result})`);
+            if (r.requestOp === 0x08 && run.active && run.pausedAt != null && !run.pauseUnsupported) {
+                run.pauseUnsupported = true;
+                toast('Pause not supported by the treadmill: slowing to walking speed');
+                sendCommand(L.encodeSpeed(settings.walkSpeed), 'Set speed');
+                return;
+            }
+            toast(`Treadmill rejected ${name} (code ${r.result})`);
+        }
+
+        // ---------- views ----------
+        let currentView = 'home';
+        function showView(name) {
+            for (const v of document.querySelectorAll('.view')) v.hidden = v.id !== `view-${name}`;
+            currentView = name;
+            if (name === 'library') renderLibrary();
+            window.scrollTo(0, 0);
+        }
+
+        // ---------- library ----------
+        function describe(blocks) {
+            const total = L.totalDuration(blocks);
+            const runSec = blocks.filter(b => b.name === 'Run').reduce((a, b) => a + b.duration, 0);
+            const parts = [`${blocks.length} ${blocks.length === 1 ? 'block' : 'blocks'}`,L.formatDuration(total)];
+            if (runSec) parts.push(`run ${L.formatDuration(runSec)}`);
+            return parts.join(' · ');
+        }
+
+        function startButton(session) {
+            return el('button', { class: 'ok small', 'data-needs-connection': true, disabled: state.status !== 'connected',
+                onclick: () => startSession(session) }, 'Start');
+        }
+
+        function deleteButton(session) {
+            let armed = null;
+            const b = el('button', { class: 'bad small' }, 'Delete');
+            b.addEventListener('click', () => {
+                if (!armed) {
+                    b.textContent = 'Tap again to delete';
+                    armed = setTimeout(() => { armed = null; b.textContent = 'Delete'; }, 3000);
+                    return;
+                }
+                clearTimeout(armed);
+                sessions = sessions.filter(s => s.id !== session.id);
+                writeJson(KEYS.sessions, sessions);
+                renderMySessions();
+            });
+            return b;
+        }
+
+        function sessionCard(session, actions) {
+            return el('div', { class: 'session' },
+                el('div', {}, el('strong', { text: session.name }), el('span', { class: 'muted small-text', text: describe(session.blocks) })),
+                el('div', { class: 'row' }, ...actions));
+        }
+
+        function renderMySessions() {
+            const root = $('mySessions');
+            root.replaceChildren();
+            if (!sessions.length) {
+                root.append(el('p', { class: 'muted', text: 'No saved sessions yet. Build one with "New custom session" or customize a start-to-run session.' }));
+                return;
+            }
+            for (const s of sessions) {
+                root.append(sessionCard(s, [
+                    startButton(s),
+                    el('button', { class: 'secondary small', onclick: () => openBuilder(s) }, 'Edit'),
+                    deleteButton(s),
+                ]));
+            }
+        }
+
+        function renderPredefined() {
+            const root = $('predefined');
+            root.replaceChildren();
+            const all = L.buildStartToRun(settings.walkSpeed, settings.runSpeed);
+            const weeks = new Map();
+            for (const s of all) {
+                if (!weeks.has(s.week)) weeks.set(s.week, []);
+                weeks.get(s.week).push(s);
+            }
+            for (const [week, list] of weeks) {
+                root.append(el('h3', { text: `Week ${week}` }));
+                root.append(el('div', { class: 'grid' }, ...list.map(s => sessionCard(s, [
+                    startButton(s),
+                    el('button', { class: 'secondary small', onclick: () => openBuilder(s, { copy: true }) }, 'Customize'),
+                ]))));
+            }
+        }
+
+        function renderLibrary() {
+            $('walkSpeed').value = settings.walkSpeed.toFixed(1);
+            $('runSpeed').value = settings.runSpeed.toFixed(1);
+            $('walkSpeed').classList.remove('invalid');
+            $('runSpeed').classList.remove('invalid');
+            renderMySessions();
+            renderPredefined();
+        }
+
+        function onSettingChange(event, key) {
+            const v = Math.round(Number(event.target.value) * 10) / 10;
+            const valid = event.target.value !== '' && L.isValidSpeed(v);
+            event.target.classList.toggle('invalid', !valid);
+            if (!valid) {
+                toast(`Speed must be between ${L.SPEED_MIN} and ${L.SPEED_MAX} km/h`);
+                return;
+            }
+            settings = { ...settings, [key]: v };
+            writeJson(KEYS.settings, settings);
+            renderPredefined();
+        }
+
+        // ---------- builder ----------
+        let draft = null;
+
+        function openBuilder(session = null, { copy = false } = {}) {
+            draft = session
+                ? { id: copy ? null : session.id, name: copy ? `${session.name} (custom)` : session.name, blocks: session.blocks.map(b => ({ ...b })) }
+                : { id: null, name: '', blocks: [] };
+            $('draftName').value = draft.name;
+            $('newSpeed').value = settings.walkSpeed.toFixed(1);
+            renderDraft();
+            showView('builder');
+        }
+
+        function blockField(block, key, input) {
+            input.addEventListener('change', () => {
+                const raw = input.value;
+                const candidate = { ...block, [key]: key === 'duration' ? L.parseDuration(raw) : key === 'speed' ? Number(raw) : raw };
+                const r = L.validateBlock(candidate);
+                input.classList.toggle('invalid', !r.ok);
+                if (!r.ok) { toast(r.error); return; }
+                Object.assign(block, r.block);
+                renderDraftTotal();
+            });
+            return input;
+        }
+
+        function moveBlock(i, delta) {
+            const j = i + delta;
+            if (j < 0 || j >= draft.blocks.length) return;
+            [draft.blocks[i], draft.blocks[j]] = [draft.blocks[j], draft.blocks[i]];
+            renderDraft();
+        }
+
+        function renderDraftTotal() {
+            $('draftTotal').textContent = L.formatDuration(L.totalDuration(draft.blocks));
+        }
+
+        function renderDraft() {
+            const root = $('draftBlocks');
+            root.replaceChildren(...draft.blocks.map((b, i) => el('div', { class: 'block-row' },
+                el('span', { class: 'idx muted', text: String(i + 1) }),
+                blockField(b, 'name', el('input', { type: 'text', value: b.name, maxlength: 40, list: 'blockNames', 'aria-label': 'Block name' })),
+                blockField(b, 'duration', el('input', { type: 'text', value: L.formatDuration(b.duration), 'aria-label': 'Duration' })),
+                blockField(b, 'speed', el('input', { type: 'number', value: b.speed.toFixed(1), step: '0.1', min: '1', max: '14', inputmode: 'decimal', 'aria-label': 'Speed' })),
+                el('div', { class: 'actions' },
+                    el('button', { class: 'secondary small icon', 'aria-label': 'Move up', disabled: i === 0, onclick: () => moveBlock(i, -1) }, '↑'),
+                    el('button', { class: 'secondary small icon', 'aria-label': 'Move down', disabled: i === draft.blocks.length - 1, onclick: () => moveBlock(i, 1) }, '↓'),
+                    el('button', { class: 'bad small icon', 'aria-label': 'Remove', onclick: () => { draft.blocks.splice(i, 1); renderDraft(); } }, '✕')),
+            )));
+            $('draftEmpty').hidden = draft.blocks.length > 0;
+            renderDraftTotal();
+        }
+
+        function addBlock(raw) {
+            const r = L.validateBlock(raw);
+            if (!r.ok) { toast(r.error); return false; }
+            draft.blocks.push(r.block);
+            renderDraft();
+            return true;
+        }
+
+        function addBlockFromForm() {
+            const durationInput = $('newDuration'), speedInput = $('newSpeed');
+            const duration = L.parseDuration(durationInput.value);
+            const speed = speedInput.value === '' ? NaN : Number(speedInput.value);
+            durationInput.classList.toggle('invalid', Number.isNaN(duration));
+            if (Number.isNaN(duration)) { toast('Enter a duration like 1:30 or 90'); return; }
+            const ok = addBlock({ name: $('newName').value, duration, speed });
+            speedInput.classList.toggle('invalid', !ok && !L.isValidSpeed(speed));
+        }
+
+        function saveDraft() {
+            if (document.querySelector('#draftBlocks .invalid')) { toast('Fix the highlighted fields first'); return null; }
+            if (!draft.blocks.length) { toast('Add at least one block'); return null; }
+            const session = { id: draft.id ?? newId(), name: $('draftName').value.trim().slice(0, 60) || 'Custom session', blocks: draft.blocks.map(b => ({ ...b })) };
+            const idx = sessions.findIndex(s => s.id === session.id);
+            const next = idx >= 0 ? sessions.map(s => (s.id === session.id ? session : s)) : [...sessions, session];
+            if (!writeJson(KEYS.sessions, next)) return null;
+            sessions = next;
+            draft.id = session.id;
+            toast(`Saved "${session.name}"`);
+            return session;
+        }
+
+        // ---------- session runner ----------
+        const run = { active: false, token: 0 };
+        let tokenCounter = 0;
+
+        function elapsedSec() {
+            if (run.phase !== 'running') return 0;
+            const now = Date.now();
+            const pausedNow = run.pausedAt != null ? now - run.pausedAt : 0;
+            return (now - run.startedAt - run.pausedTotal - pausedNow) / 1000;
+        }
+
+        async function startSession(session) {
+            if (state.status !== 'connected') { toast('Connect to the treadmill first'); return; }
+            if (run.active) return;
+            const token = ++tokenCounter;
+            Object.assign(run, {
+                active: true, token, phase: 'starting', session: { name: session.name, blocks: session.blocks.map(b => ({ ...b })) },
+                startedAt: 0, pausedAt: null, pausedTotal: 0, appliedIndex: -1, sending: false, retryAt: 0,
+                pauseUnsupported: false, timer: null, startTimeout: null, wakeLock: null, renderedIndex: null,
+            });
+            $('runName').textContent = run.session.name;
+            $('runControls').hidden = false;
+            $('runDoneControls').hidden = true;
+            buildRunList();
+            showView('run');
+            renderRun();
+            acquireWakeLock();
+
+            const ok = await sendCommand(CMD_START, 'Start');
+            if (run.token !== token) return;
+            if (!ok) { endRun(); showView('home'); return; }
+            run.startTimeout = setTimeout(() => {
+                if (run.token !== token) return;
+                run.phase = 'running';
+                run.startedAt = Date.now();
+                run.timer = setInterval(tick, 250);
+                tick();
+            }, START_DELAY_MS);
+        }
+
+        function tick() {
+            if (!run.active || run.phase !== 'running') return;
+            const tl = L.timelineAt(run.session.blocks, elapsedSec());
+            if (tl.done) { finishRun(); return; }
+            if (run.pausedAt == null && tl.index !== run.appliedIndex && !run.sending && Date.now() >= run.retryAt) {
+                applyBlock(tl.index);
+            }
+            renderRun(tl);
+        }
+
+        function applyBlock(index) {
+            const token = run.token;
+            run.sending = true;
+            sendCommand(L.encodeSpeed(run.session.blocks[index].speed), 'Set speed').then((ok) => {
+                if (run.token !== token) return;
+                run.sending = false;
+                if (ok) run.appliedIndex = index;
+                else run.retryAt = Date.now() + RETRY_DELAY_MS;
+            });
+        }
+
+        function pause() {
+            if (!run.active || run.phase !== 'running' || run.pausedAt != null) return;
+            run.pausedAt = Date.now();
+            if (run.pauseUnsupported) sendCommand(L.encodeSpeed(settings.walkSpeed), 'Set speed');
+            else sendCommand(CMD_PAUSE, 'Pause');
+            renderRun();
+        }
+
+        function resume() {
+            if (!run.active || run.pausedAt == null) return;
+            run.pausedTotal += Date.now() - run.pausedAt;
+            run.pausedAt = null;
+            run.appliedIndex = -1; // re-send the block speed
+            if (!run.pauseUnsupported) {
+                run.retryAt = Date.now() + START_DELAY_MS;
+                sendCommand(CMD_START, 'Resume');
+            }
+            tick();
+        }
+
+        function endRun() {
+            run.active = false;
+            run.token = ++tokenCounter;
+            clearInterval(run.timer);
+            clearTimeout(run.startTimeout);
+            releaseWakeLock();
+        }
+
+        function stopRun() {
+            if (!run.active) return;
+            endRun();
+            sendCommand(CMD_STOP, 'Stop');
+            showView('home');
+            toast('Session stopped');
+        }
+
+        function finishRun() {
+            endRun();
+            sendCommand(CMD_STOP, 'Stop');
+            run.phase = 'done';
+            renderRun();
+        }
+
+        async function acquireWakeLock() {
+            if (!('wakeLock' in navigator) || run.wakeLock) return;
+            try {
+                const lock = await navigator.wakeLock.request('screen');
+                if (!run.active) { lock.release().catch(() => {}); return; }
+                run.wakeLock = lock;
+                lock.addEventListener('release', () => { if (run.wakeLock === lock) run.wakeLock = null; });
+            } catch (err) {
+                console.warn('Screen wake lock unavailable:', err);
+            }
+        }
+
+        function releaseWakeLock() {
+            if (run.wakeLock) run.wakeLock.release().catch(() => {});
+            run.wakeLock = null;
+        }
+
+        function buildRunList() {
+            $('runList').replaceChildren(...run.session.blocks.map(b => el('li', {},
+                el('span', { text: b.name }),
+                el('span', { text: `${L.formatDuration(b.duration)} · ${b.speed.toFixed(1)} km/h` }))));
+        }
+
+        function highlightRunList(index) {
+            if (run.renderedIndex === index) return;
+            run.renderedIndex = index;
+            [...$('runList').children].forEach((li, i) => {
+                li.classList.toggle('done', index != null && i < index);
+                li.classList.toggle('active', i === index);
+            });
+            $('runList').children[index]?.scrollIntoView({ block: 'nearest' });
+        }
+
+        function renderRun(tl = null) {
+            const blocks = run.session.blocks;
+            const total = L.totalDuration(blocks);
+            if (run.phase === 'done') {
+                $('runPhase').textContent = '';
+                $('runBlock').textContent = 'Session complete';
+                $('runCountdown').textContent = L.formatDuration(total);
+                $('runTarget').textContent = '–';
+                $('runNext').textContent = 'Well done!';
+                $('runTotalLeft').textContent = '0:00';
+                $('runProgress').style.width = '100%';
+                $('runControls').hidden = true;
+                $('runDoneControls').hidden = false;
+                highlightRunList(blocks.length);
+                return;
+            }
+            tl = tl ?? L.timelineAt(blocks, elapsedSec());
+            const block = blocks[tl.index];
+            const next = blocks[tl.index + 1];
+            const paused = run.pausedAt != null;
+            $('runPhase').textContent = run.phase === 'starting' ? 'Starting belt…' : paused ? 'Paused' : `Block ${tl.index + 1} of ${blocks.length}`;
+            $('runBlock').textContent = block.name;
+            $('runCountdown').textContent = L.formatDuration(tl.blockRemaining);
+            $('runTarget').textContent = block.speed.toFixed(1);
+            $('runNext').textContent = next ? `Next: ${next.name} · ${L.formatDuration(next.duration)} at ${next.speed.toFixed(1)} km/h` : 'Last block';
+            $('runTotalLeft').textContent = L.formatDuration(tl.totalRemaining);
+            $('runProgress').style.width = `${(100 * (total - tl.totalRemaining)) / total}%`;
+            $('pauseBtn').textContent = paused ? 'Resume' : 'Pause';
+            $('pauseBtn').disabled = run.phase !== 'running';
+            highlightRunList(tl.index);
+        }
+
+        // ---------- wiring ----------
+        $('connectBtn').addEventListener('click', connect);
+        $('disconnectBtn').addEventListener('click', disconnect);
+        $('startBtn').addEventListener('click', () => sendCommand(CMD_START, 'Start'));
+        $('stopBtn').addEventListener('click', () => sendCommand(CMD_STOP, 'Stop'));
+
+        const manualSpeed = $('manualSpeed');
+        function nudgeSpeed(delta) {
+            const current = Number(manualSpeed.value) || 0;
+            const v = Math.min(L.SPEED_MAX, Math.max(L.SPEED_MIN, Math.round((current + delta) * 10) / 10));
+            manualSpeed.value = v.toFixed(1);
+            manualSpeed.classList.remove('invalid');
+        }
+        $('speedDownBtn').addEventListener('click', () => nudgeSpeed(-0.5));
+        $('speedUpBtn').addEventListener('click', () => nudgeSpeed(0.5));
+        $('setSpeedBtn').addEventListener('click', () => {
+            const v = manualSpeed.value === '' ? NaN : Number(manualSpeed.value);
+            const valid = L.isValidSpeed(v);
+            manualSpeed.classList.toggle('invalid', !valid);
+            if (!valid) { toast(`Speed must be between ${L.SPEED_MIN} and ${L.SPEED_MAX} km/h`); return; }
+            sendCommand(L.encodeSpeed(v), 'Set speed');
+        });
+
+        $('openLibraryBtn').addEventListener('click', () => showView('library'));
+        $('newSessionBtn').addEventListener('click', () => openBuilder());
+        for (const b of document.querySelectorAll('[data-action="new-session"]')) b.addEventListener('click', () => openBuilder());
+        for (const b of document.querySelectorAll('[data-nav]')) b.addEventListener('click', () => showView(b.dataset.nav));
+
+        $('walkSpeed').addEventListener('change', (e) => onSettingChange(e, 'walkSpeed'));
+        $('runSpeed').addEventListener('change', (e) => onSettingChange(e, 'runSpeed'));
+
+        $('draftName').addEventListener('input', (e) => { draft.name = e.target.value; });
+        $('addBlockBtn').addEventListener('click', addBlockFromForm);
+        $('quickWalkBtn').addEventListener('click', () => addBlock({ name: 'Walk', duration: 60, speed: settings.walkSpeed }));
+        $('quickRunBtn').addEventListener('click', () => addBlock({ name: 'Run', duration: 60, speed: settings.runSpeed }));
+        $('saveDraftBtn').addEventListener('click', () => { if (saveDraft()) showView('library'); });
+        $('saveStartDraftBtn').addEventListener('click', () => { const s = saveDraft(); if (s) startSession(s); });
+
+        $('pauseBtn').addEventListener('click', () => (run.pausedAt != null ? resume() : pause()));
+        $('stopRunBtn').addEventListener('click', stopRun);
+
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible' && run.active) { acquireWakeLock(); tick(); }
+        });
+        window.addEventListener('beforeunload', (e) => {
+            if (run.active) { e.preventDefault(); e.returnValue = ''; }
+        });
+
+        renderStatus();
+        renderSpeed();
+    })();
+    </script>
+</body>
+</html>

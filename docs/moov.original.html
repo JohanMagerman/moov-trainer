@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Moov Run Dashboard & Sequencer</title>
+    <style>
+        body { font-family: system-ui, sans-serif; padding: 2rem; max-width: 600px; margin: 0 auto; text-align: center; }
+        button { padding: 10px 18px; font-size: 15px; cursor: pointer; background: #007bff; color: white; border: none; border-radius: 6px; margin: 4px; }
+        button:hover { background: #0056b3; }
+        button:disabled { background: #ccc; cursor: not-allowed; }
+        input { padding: 8px; font-size: 15px; width: 70px; margin: 0 5px; }
+        .danger { background: #dc3545; }
+        .danger:hover { background: #c82333; }
+        .success { background: #28a745; }
+        .success:hover { background: #218838; }
+        .data { font-size: 3rem; font-weight: bold; color: #28a745; margin: 15px 0; }
+        #status { color: #666; margin-bottom: 15px; }
+        .panel { background: #f8f9fa; padding: 20px; border-radius: 8px; margin-top: 20px; text-align: left; }
+        .panel h3 { margin-top: 0; text-align: center; }
+        .flex-center { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 15px; }
+        
+        /* Program List Styles */
+        #programList { list-style-type: none; padding: 0; }
+        #programList li { background: #fff; padding: 10px; margin-bottom: 5px; border: 1px solid #ddd; border-radius: 4px; display: flex; justify-content: space-between; }
+        #programList li.active { border-color: #28a745; background: #e9fbec; font-weight: bold; color: #28a745; }
+    </style>
+</head>
+<body>
+
+    <h1>Moov Run Controller</h1>
+    <button id="connectBtn">Connect to Treadmill</button>
+    <p id="status">Status: Disconnected</p>
+    
+    <div class="data"><span id="speedDisplay">0.00</span> km/h</div>
+
+    <!-- Manual Control Panel -->
+    <div class="panel">
+        <h3>Manual Controls</h3>
+        <div class="flex-center">
+            <button id="startBtn" class="success" disabled>Start Belt</button>
+            <button id="stopBtn" class="danger" disabled>Stop Belt</button>
+        </div>
+        <div class="flex-center">
+            <input type="number" id="manualSpeed" value="3.0" step="0.5" min="1.0" max="14.0">
+            <button id="setSpeedBtn" disabled>Set Speed (km/h)</button>
+        </div>
+    </div>
+
+    <!-- Custom Program Builder -->
+    <div class="panel">
+        <h3>Program Builder</h3>
+        <div class="flex-center">
+            <label>Speed: <input type="number" id="progSpeed" value="5.0" step="0.5" min="1.0" max="14.0"></label>
+            <label>Time (sec): <input type="number" id="progTime" value="60" step="10" min="5"></label>
+            <button id="addSegmentBtn">+ Add</button>
+        </div>
+        
+        <ul id="programList"></ul>
+        
+        <div class="flex-center" style="margin-top: 15px;">
+            <button id="runProgramBtn" class="success" disabled>▶ Run Program</button>
+            <button id="clearProgramBtn" class="danger">Clear List</button>
+        </div>
+    </div>
+
+    <script>
+        let controlPointChar;
+        let workoutProgram = [];
+        let isProgramRunning = false;
+
+        async function connectTreadmill() {
+            const statusText = document.getElementById('status');
+            try {
+                statusText.innerText = 'Status: Connecting...';
+                const device = await navigator.bluetooth.requestDevice({ filters: [{ services: ['fitness_machine'] }] });
+                const server = await device.gatt.connect();
+                const service = await server.getPrimaryService('fitness_machine');
+                
+                const dataChar = await service.getCharacteristic('treadmill_data');
+                await dataChar.startNotifications();
+                dataChar.addEventListener('characteristicvaluechanged', handleTreadmillData);
+
+                controlPointChar = await service.getCharacteristic('fitness_machine_control_point');
+                await controlPointChar.startNotifications();
+                await controlPointChar.writeValueWithoutResponse(new Uint8Array([0x00]));
+
+                statusText.innerText = 'Status: Connected & Control Acquired!';
+                
+                document.getElementById('startBtn').disabled = false;
+                document.getElementById('stopBtn').disabled = false;
+                document.getElementById('setSpeedBtn').disabled = false;
+                updateProgramUI(); // Enable run button if program exists
+
+                device.addEventListener('gattserverdisconnected', () => {
+                    statusText.innerText = 'Status: Treadmill Disconnected';
+                    isProgramRunning = false;
+                    document.getElementById('startBtn').disabled = true;
+                    document.getElementById('stopBtn').disabled = true;
+                    document.getElementById('setSpeedBtn').disabled = true;
+                    document.getElementById('runProgramBtn').disabled = true;
+                });
+            } catch (error) { console.error(error); statusText.innerText = `Status: Error - ${error.message}`; }
+        }
+
+        function handleTreadmillData(event) {
+            const value = event.target.value;
+            const speedKmh = (value.getUint16(2, true) / 100).toFixed(2);
+            document.getElementById('speedDisplay').innerText = speedKmh;
+        }
+
+        // --- Core Commands ---
+        
+        async function startWorkout() {
+            if (!controlPointChar) return;
+            try { await controlPointChar.writeValueWithoutResponse(new Uint8Array([0x07])); } 
+            catch (error) { console.error('Start failed:', error); }
+        }
+
+        async function stopWorkout() {
+            isProgramRunning = false; // Immediately flag the program loop to abort
+            if (!controlPointChar) return;
+            try { await controlPointChar.writeValueWithoutResponse(new Uint8Array([0x08, 0x01])); } 
+            catch (error) { console.error('Stop failed:', error); }
+        }
+
+        async function executeTargetSpeed(targetKmh) {
+            if (!controlPointChar) return;
+            try {
+                const speedInt = targetKmh * 100; 
+                const buffer = new ArrayBuffer(3);
+                const view = new DataView(buffer);
+                view.setUint8(0, 0x02); 
+                view.setUint16(1, speedInt, true); 
+                await controlPointChar.writeValueWithoutResponse(view);
+            } catch (error) { console.error('Set speed failed:', error); }
+        }
+
+        // --- Program Builder Logic ---
+
+        function addSegment() {
+            const speed = parseFloat(document.getElementById('progSpeed').value);
+            const time = parseInt(document.getElementById('progTime').value);
+            if (speed > 0 && time > 0) {
+                workoutProgram.push({ speed, time });
+                updateProgramUI();
+            }
+        }
+
+        function clearProgram() {
+            workoutProgram = [];
+            updateProgramUI();
+        }
+
+        function updateProgramUI() {
+            const list = document.getElementById('programList');
+            list.innerHTML = '';
+            workoutProgram.forEach((segment, index) => {
+                const li = document.createElement('li');
+                li.id = `seg-${index}`;
+                li.innerHTML = `<span>Segment ${index + 1}</span> <span><b>${segment.speed}</b> km/h for <b>${segment.time}</b> sec</span>`;
+                list.appendChild(li);
+            });
+            
+            // Only enable the Run button if we are connected AND have segments
+            document.getElementById('runProgramBtn').disabled = !(controlPointChar && workoutProgram.length > 0);
+        }
+
+        async function runProgram() {
+            if (!controlPointChar || workoutProgram.length === 0 || isProgramRunning) return;
+            
+            isProgramRunning = true;
+            document.getElementById('runProgramBtn').innerText = "Running...";
+            document.getElementById('runProgramBtn').disabled = true;
+
+            try {
+                // 1. Start the belt
+                await startWorkout();
+                await new Promise(r => setTimeout(r, 2000)); // Give the motor 2 seconds to engage
+
+                // 2. Loop through the workout plan
+                for (let i = 0; i < workoutProgram.length; i++) {
+                    if (!isProgramRunning) break; // Abort if user clicked stop
+
+                    const segment = workoutProgram[i];
+                    
+                    // Highlight current segment in UI
+                    document.querySelectorAll('#programList li').forEach(li => li.classList.remove('active'));
+                    document.getElementById(`seg-${i}`).classList.add('active');
+
+                    // Set the speed for this segment
+                    await executeTargetSpeed(segment.speed);
+
+                    // Wait for the segment duration
+                    // We check every 1 second if the user hit stop, so it aborts instantly
+                    for (let t = 0; t < segment.time; t++) {
+                        if (!isProgramRunning) break; 
+                        await new Promise(r => setTimeout(r, 1000));
+                    }
+                }
+            } finally {
+                // 3. Stop the belt when done or aborted
+                if (isProgramRunning) {
+                    await stopWorkout(); 
+                }
+                
+                // Reset UI
+                isProgramRunning = false;
+                document.getElementById('runProgramBtn').innerText = "▶ Run Program";
+                document.getElementById('runProgramBtn').disabled = false;
+                document.querySelectorAll('#programList li').forEach(li => li.classList.remove('active'));
+            }
+        }
+
+        // Attach UI events
+        document.getElementById('connectBtn').addEventListener('click', connectTreadmill);
+        document.getElementById('startBtn').addEventListener('click', startWorkout);
+        document.getElementById('stopBtn').addEventListener('click', stopWorkout);
+        document.getElementById('setSpeedBtn').addEventListener('click', () => {
+            executeTargetSpeed(parseFloat(document.getElementById('manualSpeed').value));
+        });
+        
+        document.getElementById('addSegmentBtn').addEventListener('click', addSegment);
+        document.getElementById('clearProgramBtn').addEventListener('click', clearProgram);
+        document.getElementById('runProgramBtn').addEventListener('click', runProgram);
+    </script>
+</body>
+</html>
